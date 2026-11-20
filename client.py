@@ -10,8 +10,9 @@ client submits the job, polls it, and hands Hermes the few events it needs:
     response.completed          the end, with the token counts and the cost
       (or response.incomplete / response.failed)
 
-Hermes gives up on a call after a fixed time, however alive it looks (10 to 25 minutes,
-depending on the size of the request and on configuration), and then makes the same call again.
+Hermes gives up on a call after a fixed time, however alive it looks (from 90 seconds to 25
+minutes, depending on the size of the request and on configuration), and then makes the same
+call again.
 A job on funky cannot be stopped and may take longer than that. So a repeated call does not start
 a second job: it picks the first one up again. See `_Unfinished`.
 

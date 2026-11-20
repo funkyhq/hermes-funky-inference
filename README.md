@@ -73,18 +73,19 @@ expects a stream of events from a Responses provider, so the plugin's client
 
 ## Long waits
 
-A job can wait a long time for capacity: up to 25 minutes by default, then funky moves it to the
-standard tier. Hermes is less patient with a single call:
+A job can wait for capacity: up to 10 minutes by default, then funky moves it to the standard
+tier, where the call itself can take a few more. Hermes can be less patient with a single call:
 
 | Where the funky server is | How long Hermes lets one call run |
 |---|---|
 | On this machine (`127.0.0.1`) | No limit |
 | Anywhere else | 90 seconds to 20 minutes, growing with the size of the request. About 10 minutes for a typical agent turn |
 
-When Hermes gives up on a call it makes the same call again, up to three times. The plugin
-sends the repeated call with the same `Idempotency-Key`, so funky returns the job that is already
-running instead of starting a second one, and the wait simply carries on. A 25-minute wait is
-therefore three Hermes attempts and one funky job.
+When Hermes gives up on a call it makes the same call again. The plugin sends the repeated call
+with the same `Idempotency-Key`, so funky returns the job that is already running instead of
+starting a second one, and the wait simply carries on. Tested with a job of 11 minutes 40
+seconds under Hermes's default limits: Hermes gave up at 10 minutes, repeated the call, and got
+the answer from the same job.
 
 To give Hermes more patience per call, up to its ceiling of 25 minutes, add this to
 `~/.hermes/config.yaml`:
