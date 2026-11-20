@@ -80,8 +80,9 @@ job, not two.
 - **A job cannot be stopped.** If Hermes gives up on a call, the job still runs to its end on
   the funky server and is still charged.
 - **Text and function tools only.** Funky refuses images and hosted tools.
-- **Cost is not shown in Hermes yet.** Funky reports what each job cost and saved; the plugin
-  does not pass that on to Hermes's cost display so far.
+- **Hermes does not show what funky charged or saved.** The plugin does not pass funky's cost to
+  Hermes, so the cost in `/usage` and in Hermes's dashboard is Hermes's own estimate, if it shows
+  one at all. What each job cost and saved is reported by funky.
 
 ## Development
 
