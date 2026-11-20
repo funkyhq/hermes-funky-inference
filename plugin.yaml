@@ -1,0 +1,5 @@
+name: funky
+kind: model-provider
+version: 0.1.0
+description: Funky Inference (cheaper inference for work that can wait)
+author: Funky
