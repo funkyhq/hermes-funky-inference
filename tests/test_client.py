@@ -50,6 +50,8 @@ class FakeFunky:
         return httpx.Response(status, json=body)
 
     def client(self, client_module, **kwargs):
+        # Each test starts with nothing remembered, unless it passes its own memory of calls.
+        kwargs.setdefault("unfinished", client_module._Unfinished())
         return client_module.FunkyClient(
             api_key="funky-key",
             base_url="https://funky.example/v1/",
@@ -57,6 +59,10 @@ class FakeFunky:
             sleep=self.slept.append,
             **kwargs,
         )
+
+    @property
+    def keys(self) -> list[str]:
+        return [r.headers["idempotency-key"] for r in self.requests if r.method == "POST"]
 
 
 def test_a_call_is_submitted_then_polled_until_it_ends(client_module):
@@ -148,13 +154,72 @@ def test_fields_hermes_passes_in_extra_body_are_part_of_the_request(client_modul
     }
 
 
-def test_each_call_has_its_own_idempotency_key(client_module):
-    funky = FakeFunky((200, job("completed")))
-    client = funky.client(client_module)
-    list(client.responses.create(model="gpt-6-luna", input="hi"))
-    list(client.responses.create(model="gpt-6-luna", input="hi"))
-    first, second = (r.headers["idempotency-key"] for r in funky.requests)
-    assert first and second and first != second
+class Clock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def test_a_call_hermes_gave_up_on_and_repeats_reaches_the_same_job(client_module):
+    """Hermes builds a new client for the repeated call, so the memory is shared between clients."""
+    unfinished = client_module._Unfinished()
+    funky = FakeFunky((200, job("queued")))
+
+    first = funky.client(client_module, unfinished=unfinished).responses.create(model="gpt-6-luna", input="hi", stream=True)
+    next(first), next(first)
+    first.close()  # Hermes stops reading: its time limit for one call has passed
+
+    second = funky.client(client_module, unfinished=unfinished).responses.create(model="gpt-6-luna", input="hi", stream=True)
+    next(second)
+
+    assert len(funky.keys) == 2 and funky.keys[0] == funky.keys[1]
+
+
+def test_different_requests_are_different_jobs(client_module):
+    unfinished = client_module._Unfinished()
+    funky = FakeFunky((200, job("queued")))
+    for text, base_url in (("hi", None), ("hello", None), ("hi", "https://other.example/v1")):
+        client = funky.client(client_module, unfinished=unfinished)
+        if base_url:
+            client.base_url = base_url
+        next(client.responses.create(model="gpt-6-luna", input=text))
+    assert len(set(funky.keys)) == 3
+
+
+def test_the_same_request_after_its_result_was_delivered_is_a_new_job(client_module):
+    clock = Clock()
+    unfinished = client_module._Unfinished(clock=clock)
+    funky = FakeFunky((200, job("completed", output=[MESSAGE])))
+
+    def call():
+        return list(funky.client(client_module, unfinished=unfinished).responses.create(model="gpt-6-luna", input="hi"))
+
+    call()
+    # Hermes can give up just as the result arrives and repeat at once: still the same job.
+    clock.now += client_module.REPEAT_GRACE_SECONDS - 1
+    call()
+    assert funky.keys[0] == funky.keys[1]
+
+    # Later, the same request is new work, for example the next run of a scheduled task.
+    clock.now += client_module.REPEAT_GRACE_SECONDS + 1
+    call()
+    assert funky.keys[2] != funky.keys[0]
+
+
+def test_a_call_given_up_and_never_repeated_is_forgotten(client_module):
+    clock = Clock()
+    unfinished = client_module._Unfinished(clock=clock)
+    funky = FakeFunky((200, job("queued")))
+
+    def start():
+        next(funky.client(client_module, unfinished=unfinished).responses.create(model="gpt-6-luna", input="hi"))
+
+    start()
+    clock.now += client_module.FORGET_AFTER_SECONDS + 1
+    start()
+    assert funky.keys[0] != funky.keys[1]
 
 
 def test_polling_starts_quick_and_never_leaves_hermes_waiting_long(client_module):

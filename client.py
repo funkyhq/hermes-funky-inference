@@ -10,11 +10,19 @@ client submits the job, polls it, and hands Hermes the few events it needs:
     response.completed          the end, with the token counts and the cost
       (or response.incomplete / response.failed)
 
+Hermes gives up on a call after a fixed time, however alive it looks (10 to 25 minutes,
+depending on the size of the request and on configuration), and then makes the same call again.
+A job on funky cannot be stopped and may take longer than that. So a repeated call does not start
+a second job: it picks the first one up again. See `_Unfinished`.
+
 This module has no Hermes imports, so it can be tested without Hermes.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
+import threading
 import time
 import uuid
 from collections.abc import Iterator
@@ -40,6 +48,13 @@ LONGEST_POLL_INTERVAL = 3.0
 POLL_RETRIES = 5
 
 ACTIVE = ("queued", "in_progress")
+
+# After a job's result has been handed to Hermes, the same request still gets that job for this
+# long. Hermes can give up on a call in the very moment its result arrives, and then repeats it.
+REPEAT_GRACE_SECONDS = 60.0
+
+# A call that was given up and never repeated is forgotten after this long. No job lasts longer.
+FORGET_AFTER_SECONDS = 2 * 60 * 60
 
 _STATUS_ERRORS: dict[int, type[openai.APIStatusError]] = {
     400: openai.BadRequestError,
@@ -87,6 +102,41 @@ def _status_error(response: httpx.Response) -> openai.APIStatusError:
     return kind(message, response=response, body=body)
 
 
+class _Unfinished:
+    """Remembers the idempotency key of each call, so that a repeated call reaches the same job.
+
+    Two calls are the same call when they go to the same server with the same request body. The
+    key is kept until shortly after the job's result has been handed over; a later call with the
+    same body then starts a new job. Shared by every client in the process, because Hermes builds
+    a new client for each call.
+    """
+
+    def __init__(self, clock: Any = time.monotonic) -> None:
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._calls: dict[str, dict[str, Any]] = {}  # fingerprint -> {key, started, delivered}
+
+    def key_for(self, fingerprint: str) -> str:
+        now = self._clock()
+        with self._lock:
+            for old, call in list(self._calls.items()):
+                delivered = call["delivered"]
+                if (delivered is not None and now - delivered > REPEAT_GRACE_SECONDS) or (
+                    now - call["started"] > FORGET_AFTER_SECONDS
+                ):
+                    del self._calls[old]
+            call = self._calls.setdefault(fingerprint, {"key": str(uuid.uuid4()), "started": now, "delivered": None})
+            return call["key"]
+
+    def delivered(self, fingerprint: str) -> None:
+        with self._lock:
+            if fingerprint in self._calls:
+                self._calls[fingerprint]["delivered"] = self._clock()
+
+
+_UNFINISHED = _Unfinished()
+
+
 class _Responses:
     def __init__(self, client: FunkyClient) -> None:
         self._client = client
@@ -97,12 +147,19 @@ class _Responses:
         # OpenAI SDK, which merges them into the request body. So does this.
         fields = {**request, **(request.get("extra_body") or {})}
         body = {name: value for name, value in fields.items() if name in ACCEPTED_FIELDS and value is not None}
-        # One key per call: if the submit has to be sent twice, funky returns the same job.
-        job = self._client._send("POST", "/responses", json=body, headers={"Idempotency-Key": str(uuid.uuid4())})
-        return self._events(job)
+        # The same call made again carries the same key, and funky then returns the job it already
+        # has for it, in whatever state that job is by now.
+        fingerprint = hashlib.sha256(
+            json.dumps([self._client.base_url, body], sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
+        key = self._client._unfinished.key_for(fingerprint)
+        job = self._client._send("POST", "/responses", json=body, headers={"Idempotency-Key": key})
+        return self._events(job, fingerprint)
 
-    def _events(self, job: dict[str, Any]) -> Iterator[dict[str, Any]]:
+    def _events(self, job: dict[str, Any], fingerprint: str) -> Iterator[dict[str, Any]]:
         for event in self._plain_events(job):
+            if event["type"] in ("response.completed", "response.incomplete", "response.failed"):
+                self._client._unfinished.delivered(fingerprint)
             yield _record(event)
 
     def _plain_events(self, job: dict[str, Any]) -> Iterator[dict[str, Any]]:
@@ -132,6 +189,7 @@ class FunkyClient:
         default_headers: dict[str, str] | None = None,
         http_client: httpx.Client | None = None,
         sleep: Any = time.sleep,
+        unfinished: _Unfinished | None = None,
         **_ignored: Any,  # Hermes adds to what it passes over time
     ) -> None:
         self.api_key = api_key
@@ -141,6 +199,7 @@ class FunkyClient:
         # the polling loop, not in any one request.
         self._http = http_client or httpx.Client(timeout=httpx.Timeout(30.0, connect=10.0))
         self._sleep = sleep
+        self._unfinished = unfinished or _UNFINISHED
         self.responses = _Responses(self)
 
     def _send(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
