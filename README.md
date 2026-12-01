@@ -15,7 +15,7 @@ upstream is busy, and it arrives all at once.
   (`requires_hermes`). Hermes versions that know this field (those from July 2026 on) will
   not install or load the plugin on anything older.
   Check with `hermes --version`; update with `hermes update`.
-- A funky server to talk to, and its API key.
+- A funky API key.
 
 ## What the plugin does
 
@@ -53,12 +53,18 @@ hermes plugins list        # shows `funky`
 
 ## Configure
 
-Set two environment variables, for example in `~/.hermes/.env`. `hermes plugins install` asks for
-`FUNKY_API_KEY` if it is not set yet:
+Set your API key, for example in `~/.hermes/.env`. `hermes plugins install` asks for it if it
+is not set yet:
 
 ```sh
-FUNKY_API_KEY=...                              # any value for a local funky server
-FUNKY_BASE_URL=http://127.0.0.1:8000/v1        # the default; change it to use another server
+FUNKY_API_KEY=...
+```
+
+The plugin talks to the hosted funky server, `https://api.funky.dev/v1`. To use another funky
+server, such as one on this machine, set `FUNKY_BASE_URL` as well:
+
+```sh
+FUNKY_BASE_URL=http://127.0.0.1:8000/v1
 ```
 
 Then send your scheduled tasks to funky and keep chat on your usual provider. In
@@ -101,8 +107,8 @@ tier, where the call itself can take a few more. Hermes can be less patient with
 
 | Where the funky server is | How long Hermes lets one call run |
 |---|---|
+| Hosted (`api.funky.dev`) or any other remote server | 90 seconds to 20 minutes, growing with the size of the request. About 10 minutes for a typical agent turn |
 | On this machine (`127.0.0.1`) | No limit |
-| Anywhere else | 90 seconds to 20 minutes, growing with the size of the request. About 10 minutes for a typical agent turn |
 
 When Hermes gives up on a call it makes the same call again. The plugin sends the repeated call
 with the same `Idempotency-Key`, so funky returns the job that is already running instead of
@@ -140,11 +146,13 @@ uv run pytest
 The tests need neither Hermes nor a funky server: a small stand-in replaces each.
 
 To try a change in a real Hermes without touching your own setup, point `HERMES_HOME` at a
-throwaway directory and copy the plugin into it:
+throwaway directory and copy the plugin into it. This runs against the hosted server with your
+key; to use a funky server on this machine instead, also set
+`FUNKY_BASE_URL=http://127.0.0.1:8000/v1` (any key works there):
 
 ```sh
 export HERMES_HOME=$HOME/hermes-funky-test
 mkdir -p $HERMES_HOME/plugins/model-providers/funky
 cp __init__.py client.py plugin.yaml $HERMES_HOME/plugins/model-providers/funky/
-FUNKY_API_KEY=local hermes -z "Reply with one word." --provider funky -m gpt-6-luna
+FUNKY_API_KEY=... hermes -z "Reply with one word." --provider funky -m gpt-6-luna
 ```
