@@ -10,8 +10,11 @@ upstream is busy, and it arrives all at once.
 ## Requirements
 
 - **Hermes Agent v0.23.3 or later.** The plugin supplies its own client through a hook that
-  older versions do not have. On an older Hermes (tested: v0.17.0) the provider appears, but
-  every call fails. Check with `hermes --version`; update with `hermes update`.
+  very old versions do not have: on v0.17.0 the provider appears, but every call fails.
+  v0.23.3 is the oldest version it has been tested on, so `plugin.yaml` declares it
+  (`requires_hermes`). Hermes versions that know this field (those from July 2026 on) will
+  not install or load the plugin on anything older.
+  Check with `hermes --version`; update with `hermes update`.
 - A funky server to talk to, and its API key.
 
 ## Install
