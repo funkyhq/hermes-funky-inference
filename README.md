@@ -53,7 +53,8 @@ hermes plugins list        # shows `funky`
 
 ## Configure
 
-Set two environment variables, for example in `~/.hermes/.env`:
+Set two environment variables, for example in `~/.hermes/.env`. `hermes plugins install` asks for
+`FUNKY_API_KEY` if it is not set yet:
 
 ```sh
 FUNKY_API_KEY=...                              # any value for a local funky server
