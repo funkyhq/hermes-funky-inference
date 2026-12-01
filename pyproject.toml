@@ -5,6 +5,7 @@ name = "hermes-funky-inference"
 version = "0.1.0"
 description = "Hermes Agent plugin that runs scheduled tasks on funky inference."
 requires-python = ">=3.11"
+license = "MIT"
 dependencies = []
 
 [dependency-groups]
