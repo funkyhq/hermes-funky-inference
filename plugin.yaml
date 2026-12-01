@@ -6,5 +6,5 @@ author: Funky
 requires_hermes: ">=0.23.3"
 requires_env:
   - name: FUNKY_API_KEY
-    description: "API key for your funky server (any value for a local one)"
+    description: "Your funky API key"
     secret: true

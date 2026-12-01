@@ -11,7 +11,7 @@ def test_it_registers_one_provider_named_funky(plugin, client_module):
     # The Responses dialect: funky's request and response shapes are the Responses API's.
     assert profile.api_mode == "codex_responses"
     assert profile.env_vars == ("FUNKY_API_KEY", "FUNKY_BASE_URL")
-    assert profile.base_url == plugin.DEFAULT_BASE_URL == "http://127.0.0.1:8000/v1"
+    assert profile.base_url == plugin.DEFAULT_BASE_URL == "https://api.funky.dev/v1"
     assert "gpt-6-luna" in profile.fallback_models
 
 
