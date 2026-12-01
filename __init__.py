@@ -11,8 +11,8 @@ from typing import Any
 from providers import register_provider
 from providers.base import ProviderProfile
 
-# Where a funky server run on this machine listens. Set FUNKY_BASE_URL to use another one.
-DEFAULT_BASE_URL = "http://127.0.0.1:8000/v1"
+# The hosted funky server. Set FUNKY_BASE_URL to use another one, such as one on this machine.
+DEFAULT_BASE_URL = "https://api.funky.dev/v1"
 
 
 class FunkyProfile(ProviderProfile):

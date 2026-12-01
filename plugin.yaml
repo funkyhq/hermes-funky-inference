@@ -4,3 +4,8 @@ version: 0.1.0
 description: Funky Inference (cheaper inference for work that can wait)
 author: Funky
 requires_hermes: ">=0.23.3"
+requires_env:
+  - name: FUNKY_API_KEY
+    description: "Your funky API key"
+    url: "https://console.funky.dev/signup"
+    secret: true
