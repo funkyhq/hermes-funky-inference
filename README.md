@@ -17,6 +17,25 @@ upstream is busy, and it arrives all at once.
   Check with `hermes --version`; update with `hermes update`.
 - A funky server to talk to, and its API key.
 
+## What the plugin does
+
+- **It registers one model provider, `funky`, and nothing else.** No tools, hooks, commands,
+  background threads or processes.
+- **It connects to one place: the funky server at `FUNKY_BASE_URL`.** It sends each request
+  there (the prompt, the conversation and the tool definitions) with `FUNKY_API_KEY` as a bearer
+  token, then polls the job every few seconds until it ends. It uses its own HTTP client for
+  this, not Hermes's.
+- **Funky passes the request on to the model's upstream provider** (OpenAI for the `gpt-6`
+  models), so what you send funky reaches that provider too.
+- **Jobs are charged, and keep running after Hermes stops waiting.** A job cannot be stopped:
+  if Hermes gives up on a call for good, the job still runs to its end on the funky server and
+  is still charged.
+- **It reads and writes no files.** Hermes reads `FUNKY_API_KEY` and `FUNKY_BASE_URL` and hands
+  them to the plugin; the plugin reads no `.env` or credential file itself. The only thing it
+  keeps is an in-memory table of the calls still running, so that a repeated call finds its job.
+  It is gone when Hermes exits.
+- **No telemetry.** The plugin reports nothing anywhere except to the funky server you set.
+
 ## Install
 
 ```sh
