@@ -15,16 +15,16 @@ upstream is busy, and it arrives all at once.
   (`requires_hermes`). Hermes versions that know this field (those from July 2026 on) will
   not install or load the plugin on anything older.
   Check with `hermes --version`; update with `hermes update`.
-- A funky API key.
+- A funky API key. See [Get an API key](#get-an-api-key).
 
 ## What the plugin does
 
 - **It registers one model provider, `funky`, and nothing else.** No tools, hooks, commands,
   background threads or processes.
-- **It connects to one place: the funky server at `FUNKY_BASE_URL`.** It sends each request
-  there (the prompt, the conversation and the tool definitions) with `FUNKY_API_KEY` as a bearer
-  token, then polls the job every few seconds until it ends. It uses its own HTTP client for
-  this, not Hermes's.
+- **It connects to one place: the funky server**, `https://api.funky.dev/v1`, or the one in
+  `FUNKY_BASE_URL` if you set it. It sends each request there (the prompt, the conversation and
+  the tool definitions) with `FUNKY_API_KEY` as a bearer token, then polls the job every few
+  seconds until it ends. It uses its own HTTP client for this, not Hermes's.
 - **Funky passes the request on to the model's upstream provider** (OpenAI for the `gpt-6`
   models), so what you send funky reaches that provider too.
 - **Jobs are charged, and keep running after Hermes stops waiting.** A job cannot be stopped:
@@ -34,7 +34,7 @@ upstream is busy, and it arrives all at once.
   them to the plugin; the plugin reads no `.env` or credential file itself. The only thing it
   keeps is an in-memory table of the calls still running, so that a repeated call finds its job.
   It is gone when Hermes exits.
-- **No telemetry.** The plugin reports nothing anywhere except to the funky server you set.
+- **No telemetry.** The plugin sends nothing anywhere except your requests to that funky server.
 
 ## Install
 
@@ -50,6 +50,12 @@ Check that Hermes sees it:
 ```sh
 hermes plugins list        # shows `funky`
 ```
+
+## Get an API key
+
+1. Sign up at [console.funky.dev/signup](https://console.funky.dev/signup), with a Google
+   account or an email and password.
+2. Go to **API Keys** and click **Create your first key**.
 
 ## Configure
 
